@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Video Dubber</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; padding-top: 50px; }
+        .container { max-width: 600px; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 0 15px rgba(0,0,0,0.1); }
+        #progress-container { display: none; margin-top: 20px; }
+        #result-container { display: none; margin-top: 30px; text-align: center; }
+        video { width: 100%; border-radius: 8px; margin-top: 10px; }
+        .cover-img { width: 100%; border-radius: 8px; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 class="text-center mb-4">🎬 AI Dubbing Studio</h2>
+    
+    <div class="mb-3">
+        <label for="videoFile" class="form-label">Выберите видео (mp4)</label>
+        <input class="form-control" type="file" id="videoFile" accept=".mp4">
+    </div>
+    
+    <button id="uploadBtn" class="btn btn-primary w-100">🚀 Запустить обработку</button>
+
+    <div id="progress-container">
+        <p id="status-text" class="text-muted mb-1">Подготовка...</p>
+        <div class="progress" role="progressbar">
+            <div id="progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%">0%</div>
+        </div>
+    </div>
+
+    <div id="result-container">
+        <h4 class="text-success">✅ Готово!</h4>
+        <img id="result-cover" class="cover-img" src="" alt="Обложка">
+        <video id="result-video" controls></video>
+        <a id="download-link" href="#" class="btn btn-success mt-3" download>Скачать видео</a>
+    </div>
+</div>
+
+<script>
+    document.getElementById('uploadBtn').addEventListener('click', async () => {
+        const fileInput = document.getElementById('videoFile');
+        if (!fileInput.files[0]) return alert('Выберите файл!');
+
+        // UI update
+        document.getElementById('uploadBtn').disabled = true;
+        document.getElementById('progress-container').style.display = 'block';
+        document.getElementById('result-container').style.display = 'none';
+
+        // 1. Upload
+        const formData = new FormData();
+        formData.append('video', fileInput.files[0]);
+
+        try {
+            const response = await fetch('/upload', { method: 'POST', body: formData });
+            const data = await response.json();
+            const taskId = data.task_id;
+
+            // 2. Poll Status
+            pollStatus(taskId);
+        } catch (e) {
+            alert('Ошибка загрузки: ' + e);
+        }
+    });
+
+    async function pollStatus(taskId) {
+        const interval = setInterval(async () => {
+            const res = await fetch(`/status/${taskId}`);
+            const data = await res.json();
+
+            // Обновляем прогресс
+            const percent = data.progress;
+            const bar = document.getElementById('progress-bar');
+            bar.style.width = percent + '%';
+            bar.innerText = percent + '%';
+            document.getElementById('status-text').innerText = data.message;
+
+            if (data.status === 'done') {
+                clearInterval(interval);
+                showResult(data);
+            } else if (data.status === 'error') {
+                clearInterval(interval);
+                alert('Ошибка: ' + data.message);
+                document.getElementById('uploadBtn').disabled = false;
+            }
+        }, 1000);
+    }
+
+    function showResult(data) {
+        document.getElementById('progress-container').style.display = 'none';
+        const resContainer = document.getElementById('result-container');
+        resContainer.style.display = 'block';
+
+        const videoSrc = `/download/${data.result_video}`;
+        const coverSrc = `/download/${data.result_cover}`;
+
+        document.getElementById('result-video').src = videoSrc;
+        document.getElementById('result-cover').src = coverSrc;
+        document.getElementById('download-link').href = videoSrc;
+        
+        document.getElementById('uploadBtn').disabled = false;
+    }
+</script>
+
+</body>
+</html>
